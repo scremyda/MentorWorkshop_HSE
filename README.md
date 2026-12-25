@@ -1,14 +1,49 @@
-# LUCID · Осознанное сновидение
+# LUCID DRIFT · Бесконечный город
+
+**[Играть в браузере](https://scremyda.github.io/MentorWorkshop_HSE/)** · [Техкарта в PDF](output/pdf/LUCID-Drift.pdf) · [Техкарта в Markdown](LUCID-Drift.md) · [Скачать ZIP](https://github.com/scremyda/MentorWorkshop_HSE/archive/refs/heads/main.zip)
+
+![Полёт над водой в мире 30713](drift/flight.jpg)
+
+Веди аппарат над затопленным городом или доверь маршрут автопилоту. Световые ворота дают ускорение. По мере движения появляются новые районы, а при возвращении город восстанавливается по коду мира.
+
+Открой игру в Chrome или Edge на компьютере с WebGL 2 и нажми **«Начать полёт»**. Чтобы увидеть те же кварталы, что на скриншоте, открой [мир 30713](https://scremyda.github.io/MentorWorkshop_HSE/?world=30713). Для игры без интернета распакуй архив и открой **LUCID-Drift.html**.
+
+| Действие | Управление |
+| --- | --- |
+| Перейти на ручное управление и двигаться | WASD или стрелки |
+| Ускориться или затормозить | Shift или пробел |
+| Осмотреться | Перемещение мыши с зажатой левой кнопкой |
+| Автопилот | G |
+| Интерфейс и звук | H и M |
+| Пауза, возврат на старт и смена мира | Esc |
+
+## Сборка и проверка DRIFT
+
+Используются Node.js 24, pnpm 11 и Google Chrome. Тест с флагом --live проверяет опубликованную игру. Остальные команды работают с локальной сборкой.
+
+~~~sh
+pnpm install --frozen-lockfile
+node --test drift/city.test.mjs
+node drift/build.mjs
+node drift/check.cjs 30713
+node drift/check.cjs 30713 --live
+~~~
+
+В каталоге **drift** находятся генератор, сцена, модель аппарата, управление и тесты. Игра использует воду, панораму и синтез звуков из **src**. Для публикации на GitHub Pages в корень ветки **gh-pages** помещается сборка DRIFT под именем **index.html**, а первая версия хранится в **classic/index.html**.
+
+---
+
+## Первая версия · LUCID
 
 В воде отражается мост, хотя над водой пусто. Отведи взгляд, прислушайся и обернись.
 
 ![Игровой кадр после первого поворота](docs/images/bridge.jpg)
 
-**[Играть в браузере](https://scremyda.github.io/MentorWorkshop_HSE/)**　·　[Техкарта в PDF](output/pdf/LUCID.pdf)　·　[Версия в Markdown](LUCID.md)　·　[Скачать ZIP](https://github.com/scremyda/MentorWorkshop_HSE/archive/refs/heads/main.zip)
+**[Играть в браузере](https://scremyda.github.io/MentorWorkshop_HSE/classic/)**　·　[Техкарта в PDF](output/pdf/LUCID.pdf)　·　[Версия в Markdown](LUCID.md)　·　[Скачать ZIP](https://github.com/scremyda/MentorWorkshop_HSE/archive/refs/heads/main.zip)
 
-## Запуск
+### Запуск первой версии
 
-Открой [LUCID на GitHub Pages](https://scremyda.github.io/MentorWorkshop_HSE/) в Chrome или Edge на компьютере с WebGL 2. Для игры нужны клавиатура и мышь. Скачивать файлы и устанавливать программы не требуется.
+Открой [LUCID на GitHub Pages](https://scremyda.github.io/MentorWorkshop_HSE/classic/) в Chrome или Edge на компьютере с WebGL 2. Для игры нужны клавиатура и мышь. Скачивать файлы и устанавливать программы не требуется.
 
 Нажми «Войти в сон». Если браузер не захватывает курсор, удерживай левую кнопку мыши при повороте или используй стрелки.
 
@@ -29,9 +64,8 @@
 
 </details>
 
-## Сборка и проверка
+### Сборка и проверка первой версии
 
-GitHub Pages публикует корень ветки `gh-pages`. В ней `index.html` — копия проверенной сборки `LUCID.html`. При обновлении игры эту копию нужно заменить.
 
 Для разработки использованы Node.js 24 и pnpm 11. Для браузерного теста нужен установленный Google Chrome.
 
@@ -50,4 +84,3 @@ node test/play.cjs --perf
 - `src/sky.png` и `LUCID-cyberpunk.png` созданы с помощью ImageGen для панорамы и стартового меню.
 
 Тест с параметром `--perf` измеряет частоту кадров за 30 секунд ходьбы с поворотом камеры на стартовой площадке. Результат зависит от оборудования и настроек браузера.
-

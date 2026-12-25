@@ -2,7 +2,7 @@
 
 **Техкарта проекта** · НИУ ВШЭ · Семинар наставника · 25 декабря 2026 года
 
-**[Играть в браузере](https://scremyda.github.io/MentorWorkshop_HSE/)** · [Техкарта в PDF](output/pdf/LUCID.pdf) · [Репозиторий](https://github.com/scremyda/MentorWorkshop_HSE) · [Скачать проект в ZIP](https://github.com/scremyda/MentorWorkshop_HSE/archive/refs/heads/main.zip)
+**[Играть в браузере](https://scremyda.github.io/MentorWorkshop_HSE/classic/)** · [Техкарта в PDF](output/pdf/LUCID.pdf) · [Репозиторий](https://github.com/scremyda/MentorWorkshop_HSE) · [Скачать проект в ZIP](https://github.com/scremyda/MentorWorkshop_HSE/archive/refs/heads/main.zip)
 
 ## Что делает проект
 
@@ -20,7 +20,7 @@ LUCID — короткая браузерная 3D-головоломка от �
 
 ## Запуск
 
-Откройте [LUCID на GitHub Pages](https://scremyda.github.io/MentorWorkshop_HSE/) в Chrome или Edge с WebGL 2 на компьютере и нажмите «Войти в сон». Установка не требуется.
+Откройте [LUCID на GitHub Pages](https://scremyda.github.io/MentorWorkshop_HSE/classic/) в Chrome или Edge с WebGL 2 на компьютере и нажмите «Войти в сон». Установка не требуется.
 
 Для запуска без сети распакуйте архив и откройте **LUCID.html**. Размер файла составляет 8,90 МиБ. Скрипты, изображения и физический движок встроены в сборку.
 
