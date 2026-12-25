@@ -4,13 +4,15 @@
 
 ![Игровой кадр после первого поворота](docs/images/bridge.jpg)
 
-**[Скачать проект в ZIP](https://github.com/scremyda/MentorWorkshop_HSE/archive/refs/heads/main.zip)**　·　[Техкарта в PDF](output/pdf/LUCID.pdf)　·　[Версия в Markdown](LUCID.md)
+**[Играть в браузере](https://scremyda.github.io/MentorWorkshop_HSE/)**　·　[Техкарта в PDF](output/pdf/LUCID.pdf)　·　[Версия в Markdown](LUCID.md)　·　[Скачать ZIP](https://github.com/scremyda/MentorWorkshop_HSE/archive/refs/heads/main.zip)
 
 ## Запуск
 
-Распакуй архив или скачай **LUCID.html** через кнопку **Download raw file** на [странице файла](LUCID.html) и открой его в Chrome или Edge на компьютере с WebGL 2. Все ресурсы встроены. После загрузки интернет не нужен.
+Открой [LUCID на GitHub Pages](https://scremyda.github.io/MentorWorkshop_HSE/) в Chrome или Edge на компьютере с WebGL 2. Для игры нужны клавиатура и мышь. Скачивать файлы и устанавливать программы не требуется.
 
 Нажми «Войти в сон». Если браузер не захватывает курсор, удерживай левую кнопку мыши при повороте или используй стрелки.
+
+Для игры без интернета распакуй архив и открой **LUCID.html** в браузере. Все ресурсы встроены в файл.
 
 | Действие | Управление |
 | --- | --- |
@@ -28,6 +30,8 @@
 </details>
 
 ## Сборка и проверка
+
+GitHub Pages публикует корень ветки `gh-pages`. В ней `index.html` — копия проверенной сборки `LUCID.html`. При обновлении игры эту копию нужно заменить.
 
 Для разработки использованы Node.js 24 и pnpm 11. Для браузерного теста нужен установленный Google Chrome.
 
