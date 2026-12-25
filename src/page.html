@@ -1,0 +1,35 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LUCID — Осознанное сновидение</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f2faff;background:#050a13;font:16px 'Segoe UI',sans-serif;overflow:hidden;user-select:none}
+canvas,.fill{position:fixed;inset:0;width:100%;height:100%} [hidden]{display:none!important}
+#menu{background:linear-gradient(90deg,rgba(3,8,18,.96) 0%,rgba(4,10,20,.77) 26%,transparent 65%),linear-gradient(0deg,#020814ec,transparent 24%),url(data:image/png;base64,COVER_ART) 43% center/cover}
+#menu.pause,#menu.end{background:linear-gradient(90deg,#010819ed,transparent),#030c1c55;backdrop-filter:blur(5px)}
+#menu.end{animation:glow 1.6s ease-out}
+@keyframes glow{from{background:#fff;opacity:.8}35%{background:#ffdfda}}
+#content{position:absolute;left:6.5vw;top:47%;transform:translateY(-50%)}
+.micro{font:600 clamp(10px,1vw,14px) Consolas,monospace;letter-spacing:.18em;text-transform:uppercase}
+#label{color:#7cffff;display:flex;align-items:center;gap:14px}
+#label:before{content:"";display:block;width:37px;height:2px;background:#65ffff;box-shadow:0 0 12px #00d9ff}
+h1{font:900 clamp(68px,10vw,180px)/1 'Arial Black',Arial,sans-serif;margin:2vh 0;letter-spacing:.035em;transform:scaleX(1.08);transform-origin:left;text-shadow:0 3px 0 #6ee9ff55}
+#sub{font-size:clamp(15px,1.35vw,24px);color:#c4d5e9;margin:0 0 6vh;letter-spacing:.025em;max-width:31em;line-height:1.55}
+button{border:0;background:#84faf8;color:#021522;padding:18px 28px;cursor:pointer;font:bold 14px 'Segoe UI',sans-serif;letter-spacing:.07em;clip-path:polygon(0 0,100% 0,100% calc(100% - 11px),calc(100% - 11px) 100%,0 100%);transition:.2s}
+button:hover,button:focus-visible{background:white;transform:translateY(-2px)}
+button:disabled{opacity:.5}#start:after{content:' ↗';margin-left:26px}#reset{background:#122639;color:#ecffff;margin-left:12px}#reset:hover{background:#304963}
+#help{position:absolute;bottom:5vh;left:6.5vw;right:4vw;display:flex;align-items:center;gap:2vw;flex-wrap:wrap;color:#bccee2;font-size:13px}
+kbd{font:bold 13px Consolas;color:#efffff;border:1px solid #adccee63;border-radius:4px;padding:4px 8px;margin-right:5px}
+#sound{position:absolute;right:4vw;top:5vh;padding:12px 16px;background:#030d1cac;border:1px solid #95dde677;color:white;font:12px Consolas;letter-spacing:.08em}
+#sound:hover{border-color:cyan}
+#hint{position:fixed;left:50%;bottom:9%;transform:translateX(-50%);max-width:90%;padding:12px 22px;text-align:center;border-left:2px solid #78fdff;background:#030c1ae6;font-size:16px;pointer-events:none}
+#hint:empty{display:none}#dot{position:fixed;left:50%;top:50%;width:4px;height:4px;margin:-2px;background:white;box-shadow:0 0 4px black;border-radius:50%}
+#shade{pointer-events:none;background:radial-gradient(ellipse,transparent 50%,#02061459)}
+@media(max-width:760px){#help{gap:14px;font-size:11px}#sub{max-width:80vw}button{padding:14px 15px}}
+</style>
+<body><div id="shade" class="fill"></div><div id="dot" hidden></div><div id="hint"></div>
+<section id="menu" class="fill">
+<button id="sound">◖)))　 ЗВУК ВКЛ</button>
+<div id="content"><div class="micro" id="label">Осознанное сновидение</div>
+<h1>LUCID</h1>
+<p id="sub">Мир меняется, пока ты не смотришь.</p>
+<button id="start" disabled>Загрузка…</button><button id="reset" hidden>Начать заново</button></div>
+<div id="help"><span><kbd>W A S D</kbd> Движение</span><span><kbd>Мышь</kbd> Взгляд</span><span><kbd>Пробел</kbd> Прыжок</span><span><kbd>E</kbd> Касание</span><span><kbd>Esc</kbd> Пауза</span></div></section>
+<script>/* APP */</script></body></html>
