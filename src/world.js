@@ -1,3 +1,4 @@
+import {targets} from './bounds.mjs'
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {sea} from './water'
@@ -224,11 +225,6 @@ export async function createWorld(renderer,camera){
   }
  }
  camera.layers.enable(2)
- const targets=[
-  new T.Box3(new V(-1.85,-.32,2),new V(1.85,.1,14)),
-  new T.Box3(new V(-17,1.7,-1.85),new V(-10,7.2,1.85)),
-  new T.Box3(new V(-6,-.5,-4),new V(6,15,-2))
- ]
  let last=-1
  function update(t,dream,pulse,top,finished){
   const stage=dream.stage

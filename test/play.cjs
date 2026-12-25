@@ -20,14 +20,27 @@ assert.ok(fs.existsSync(file),'Build missing')
  await key('Enter');await wait(()=>stats.playing);await p.waitForTimeout(700);await shot('before')
  if(process.argv.includes('--perf')){
   await p.keyboard.down('ArrowRight')
-  console.log(await p.evaluate(async()=>{const t=performance.now(),n=stats.frames;await new Promise(r=>setTimeout(r,30000));return {fps:(stats.frames-n)*1000/(performance.now()-t),...stats}}));return
+  const start=await p.evaluate(()=>[performance.now(),stats.frames])
+  const t=Date.now()
+  for(let i=0;i<120;i++){
+   const k=i%2?'s':'w'
+   await p.keyboard.down(k);await p.waitForTimeout(Math.max(0,t+(i+1)*250-Date.now()));await p.keyboard.up(k)
+  }
+  const report=await p.evaluate(([t,n])=>({ms:performance.now()-t,rendered:stats.frames-n,...stats}),start)
+  console.log({...report,fps:report.rendered*1000/report.ms,browser:browser.version()})
+  assert.deepEqual(errors,[]);assert.ok(report.rendered>900);return
  }
- await key('Escape');await wait(()=>!stats.playing);await p.waitForTimeout(750)
+ await key('Escape');await wait(()=>!stats.playing)
+ const position=()=>p.evaluate(()=>[stats.x,stats.y,stats.z,stats.angle])
+ const paused=await position();await p.keyboard.down('w');await p.waitForTimeout(750);await p.keyboard.up('w')
+ assert.deepEqual(await position(),paused)
  assert.equal(await p.evaluate(()=>stats.stage),0)
  await key('Enter');await wait(()=>stats.playing)
  await hold('w',()=>stats.falls>0)
  await hold('ArrowRight',()=>stats.angle>2.2);await wait(()=>stats.stage===1)
  await hold('ArrowLeft',()=>stats.angle<.04)
+ await hold('d',()=>stats.falls>1)
+ assert.equal(await p.evaluate(()=>stats.stage),1)
  await p.waitForTimeout(300);await shot('bridge')
  await hold('w',()=>stats.z<1.35);await key('e');await wait(()=>stats.touched)
  await hold('ArrowLeft',()=>stats.angle< -1.48)
@@ -43,6 +56,8 @@ assert.ok(fs.existsSync(file),'Build missing')
  await shot('open');await hold('w',()=>stats.finished)
  await p.waitForTimeout(1500);await shot('end')
  await p.click('#reset');await wait(()=>stats.stage===0&&!stats.finished)
+ assert.equal(await p.evaluate(()=>stats.touched),false)
+ await hold('ArrowRight',()=>stats.angle>2.4);await wait(()=>stats.stage===1)
  assert.deepEqual(errors,[]);console.log('PASS',await p.evaluate(()=>stats))
  }catch(e){const p=browser.contexts()[0].pages()[0]; console.error(await p.evaluate(()=>window.stats));await p.screenshot({path:'test/failure.jpg'});throw e}finally{await browser.close()}
 })()
