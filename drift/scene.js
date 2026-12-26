@@ -3,11 +3,14 @@ import {plot,random,gate,stream,SIZE} from './city.mjs'
 import faceURL from './facade.png'
 import advertURL from './posters.png'
 import skyURL from '../src/sky.png'
-import {sea} from '../src/water.js'
+import {landmark} from './landmarks.js'
+import {airTraffic} from './traffic.js'
+import {rainfall} from './rain.js'
+import {harbour} from './water.js'
+import {evening,cityMaterial} from './materials.js'
 const PI=Math.PI, HALF=PI/2, TAU=PI*2
-const shades=[0x11f4ff,0xff284e,0xff981f,0xa063ff,0xff1389]
-const accents=[0xfa2867,0x30dbff,0xff4438,0x39ffc2,0x708dff]
-const hues=[0xff1188,0x00deff,0xff2932,0xffb322,0x65abff,0xdd86ff,0xff4a3b,0x29efff]
+const shades=[0x69dbff,0xff7458,0xffbe79,0x9adbff,0x69bded]
+const hues=[0xff3126,0x29c9ff,0xff2319,0xff621f,0x72caff,0x86b9ff,0xff3729,0x63d7ff]
 const tint=(color,gain=1)=>new T.Color(color).multiplyScalar(gain)
 function gradient(){
  const c=document.createElement('canvas');c.width=c.height=128
@@ -16,83 +19,31 @@ function gradient(){
  ctx.fillStyle=g;ctx.fillRect(0,0,128,128)
  return new T.CanvasTexture(c)
 }
-export async function createScene(){
+export async function createScene(samples,preset,hdr){
  const scene=new T.Scene(),load=new T.TextureLoader()
  const [facade,posters,skyMap]=await Promise.all([faceURL,advertURL,skyURL].map(url=>load.loadAsync(url)))
  for(const map of [facade,posters,skyMap]){
   map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=4
  }
- const sky=new T.Mesh(new T.SphereGeometry(560,72,48),new T.ShaderMaterial({
-  side:T.BackSide,uniforms:{skyTex:{value:skyMap},shift:{value:0}},
-  vertexShader:`varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-  fragmentShader:`varying vec3 dir;uniform sampler2D skyTex;uniform float shift;
-  void main(){vec3 p=normalize(dir);float u=atan(p.x,-p.z)/6.283185+.5;float h=asin(p.y);
-  vec3 sky=texture2D(skyTex,vec2(u,clamp(.236+h*.97,.002,.998))).rgb;
-  sky=mix(sky,vec3(.001,.002,.014),smoothstep(.57,.8,h));
-  sky=mix(sky,sky.bgr,shift);gl_FragColor=vec4(sky*1.04,1.);
-  #include <colorspace_fragment>
-  }`
- }))
+ const weather={reach:{value:preset.reach},night:{value:0},time:{value:0},zone:{value:new T.Vector4(0,0,0,0)}}
+ const sky=evening(skyMap,weather)
  scene.add(sky)
- const mist=new T.FogExp2(0x273855,.0087);scene.fog=mist
- const water=sea()
- water.geometry.scale(3.3,3.3,1)
- water.position.y=0
- const mat=water.material
- mat.uniforms.craft={value:new T.Vector2()}
- mat.uniforms.origin={value:new T.Vector2()}
- mat.uniforms.back={value:new T.Vector2()}
- mat.uniforms.speed={value:0}
- mat.fragmentShader='uniform vec2 craft,back,origin;uniform float speed;\n'+mat.fragmentShader
-  .replace('vec2 p=worldPos.xz;','vec2 p=worldPos.xz+origin;')
-  .replace('length(p-vec2(0.,-3.))','length(worldPos.xz-craft)')
-  .replace('min(1.,13./d)','min(1.,23./d)')
-  .replace('vec3 col=texture2D(tDiffuse,uv).rgb*.68;',`
-  vec2 rel=worldPos.xz-craft;
-  float aft=dot(rel,back);
-  float side=abs(dot(rel,vec2(back.y,-back.x)));
-  float wake=exp(-abs(side-.8-max(aft,0.)*.25)*2.)*smoothstep(0.,2.,aft)*(1.-smoothstep(2.,18.,aft));
-  uv.y+=wake*h*.1*speed;
-  vec3 col=texture2D(tDiffuse,uv).rgb*.72;
-  col+=vec3(.0,.40,.7)*(wake*speed*(.6+v)+exp(-length(rel)*.8));
-  col+=texture2D(tDiffuse,uv+vec2(w*.007,v*.04)).rgb*.16;
-  `)
- scene.add(water)
+ scene.fog=new T.FogExp2(0x514355,.009)
+ const {surface,u,resize}=harbour(samples,weather,hdr)
+ scene.add(surface)
  const baseGeo=new T.BoxGeometry(),plane=new T.PlaneGeometry()
  const glowTexture=gradient()
- const materials={
-  block:new T.MeshLambertMaterial({color:0xffffff}),
-  edge:new T.MeshBasicMaterial(),
-  halo:new T.MeshBasicMaterial({map:glowTexture,transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,fog:false}),
-  front:new T.MeshBasicMaterial({map:facade}),
-  pillar:new T.MeshBasicMaterial({map:facade}),
-  cable:new T.MeshLambertMaterial(),
-  hoop:new T.MeshBasicMaterial(),
-  band:new T.MeshBasicMaterial(),
-  arch:new T.MeshLambertMaterial(),
-  sign:new T.MeshBasicMaterial({map:posters}),
- }
  const geometry={
-  block:baseGeo,edge:baseGeo,halo:plane,front:baseGeo.clone(),pillar:new T.CylinderGeometry(.5,.5,1,18),
-  cable:new T.CylinderGeometry(.5,.5,1,6),hoop:new T.TorusGeometry(1,.024,8,64),
-  band:new T.TorusGeometry(1,.009,5,64),arch:new T.TorusGeometry(1,.084,8,56),sign:plane.clone()
- }
- for(const k of ['front','pillar','sign']){
-  const m=materials[k]
-  m.customProgramCacheKey=()=>k
-  m.onBeforeCompile=shader=>{
-   const facadeUv=k==='pillar'?'vec2(uScale.x*3.14,uScale.y)': 'vec2(abs(normal.z)>.5 ? uScale.x:uScale.z,uScale.y)'
-   const code=k==='sign'?`vMapUv=(vec2(mod(variant,4.),1.-floor(variant/4.))+uv*.986+.007)*vec2(.25,.5);`:
-    `vec3 uScale=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
-     vMapUv=uv*${facadeUv}/31.+vec2(variant,variant*.27);`
-   shader.vertexShader='attribute float variant;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\n'+code)
-   if(k!=='sign')shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-    diffuseColor.rgb=diffuseColor.rgb*vec3(.88,.95,1.)+vec3(.001,.002,.006);`)
-  }
+  block:baseGeo,edge:baseGeo,halo:plane,steam:plane,cone:plane,front:baseGeo.clone(),
+  pillar:new T.CylinderGeometry(.5,.5,1,40),cable:new T.CylinderGeometry(.5,.5,1,10),
+  orb:new T.SphereGeometry(.5,10,8),tower:new T.CylinderGeometry(.21,.5,1,16),drum:new T.CylinderGeometry(.5,.5,1,36),
+  hoop:new T.TorusGeometry(1,.018,8,96),band:new T.TorusGeometry(1,.005,5,96),
+  arch:new T.TorusGeometry(1,.098,12,96),sign:plane.clone()
  }
  const batches={}
- for(const [type,capacity] of Object.entries({front:760,pillar:200,edge:5600,block:6300,halo:1200,cable:1500,hoop:360,band:360,arch:350,sign:520})){
-  const m=new T.InstancedMesh(geometry[type],materials[type],capacity)
+ const capacities={front:760,pillar:380,edge:8700,block:31500,orb:1700,halo:5300,cone:780,steam:310,cable:2300,tower:200,drum:500,hoop:440,band:400,arch:150,sign:260}
+ for(const [type,capacity] of Object.entries(capacities)){
+  const m=new T.InstancedMesh(geometry[type],cityMaterial(type,facade,posters,weather),capacity)
   m.frustumCulled=false;m.count=0
   if(['front','sign','pillar'].includes(type))m.geometry.setAttribute('variant',new T.InstancedBufferAttribute(new Float32Array(capacity),1))
   batches[type]=m;scene.add(m)
@@ -100,85 +51,157 @@ export async function createScene(){
  const temp=new T.Object3D()
  function generate(i,j){
   const p=plot(seed,i,j),r=random(p.rseed,i,j),{x,z,w,d,h,kind,style}=p
-  const a=shades[kind],b=accents[kind]
+  const a=shades[kind],b=0xffaf67
   const list=[]
+  let detail=false
   function item(type,color,X,Y,Z,W,H,D,ry=0,rz=0,rx=0,v=0,gain=1){
    temp.position.set(X-i*SIZE,Y,Z-j*SIZE)
    temp.rotation.set(rx,ry,rz,'YXZ');temp.scale.set(W,H,D);temp.updateMatrix()
-   list.push({type,matrix:temp.matrix.clone(),col:tint(color,gain),v})
+   list.push({type,matrix:temp.matrix.clone(),col:tint(color,gain),v,detail})
   }
   const box=(color,...args)=>item('block',color,...args)
   const line=(color,X,Y,Z,W,H,D,ry=0,rz=0,gain=3)=>item('edge',color,X,Y,Z,W,H,D,ry,rz,0,0,gain)
   const glow=(color,X,Y,Z,W,H,ry=0,gain=.5)=>item('halo',color,X,Y,Z,W,H,1,ry,0,0,0,gain)
-  const navy=0x202b42,iron=0x475875
+  const navy=0x27303d,iron=0x454957
   if(!p.open){
    const ww=w*(.67+r()*.29),dd=d*(.65+r()*.31),levels=1+Math.floor(r()*3)
    const podium=3+r()*5
-   box(navy,x,.6,z,w,2,d)
-   item('front',0xbcd0ec,x,podium*.5+1,z,w*.97,podium,d*.97,0,0,0,r())
+   box(navy,x,.51,z,w+1.35,1.48,d+1.35)
+   item('front',0x565752,x,podium*.5+1,z,w*.98,podium,d*.98,0,0,0,r())
    box(iron,x,podium+1,z,w+.4,.7,d+.4)
    for(let n=0;n<levels;n++){
     const sw=ww*(1-n*.15),sd=dd*(1-n*.15),height=h/levels,y=podium+1+n*height
-    const round=style===1&&n>0||style===4
-    const shade=[0xacc7ed,0x879db8,0xffaba3,0xd4c3ff,0xc4dde0][(style+kind+n)%5]
-    item(round?'pillar':'front',shade,x,y+height/2,z,sw,height,sd,0,0,0,r(),1.12)
-    item(round?'cable':'block',navy,x,y+height,z,sw+.6,.92,sd+.6)
+    const round=kind===3||kind===4||(style===1&&n>0)||style===4
+    const shade=[0x9ba7be,0x627182,0xc49f8f,0x938691,0x819595][(style+kind+n)%5]
+    item(round?'pillar':'front',shade,x,y+height/2,z,sw,height,sd,0,0,0,r())
+    item(round?'drum':'block',navy,x,y+height,z,sw+.6,.92,sd+.6)
     if(!round){
      for(const s of [-1,1]){
-      box(iron,x+s*sw*.46,y+height*.5,z,1.15,height,sd+1)
-      box(navy,x,y+height*.61,z,sw+.8,.72,sd+.75)
-      if(n===0||r()>.45)line(n%2?b:a,x+s*sw*.46,y+height*.51,z+sd/2+.53,.125,height* .87,.09)
-      line(b,x,y+height-.87,z+sd*.504*s,sw*.84,.11,.16)
+      box(iron,x+s*sw*.46,y+height*.5,z,.72,height,sd+1)
+      if(s===1)box(navy,x,y+height*.61,z,sw+.8,.66,sd+.75)
+      if(n===0||r()>.45)box(navy,x+s*sw*.46,y+height*.51,z+sd/2+.53,.37,height*.87,.28)
+      box(iron,x,y+height-.87,z+sd*.504*s,sw*.88,.13,.28)
+      line(0xff3524,x+s*sw*.45,y+height+.53,z+sd*.44*s,.2,.21,.2,0,0,5)
      }
     }else{
-     for(let q=0;q<5;q++){
-      const phi=TAU*q/5
-      line(b,x+sw*.502*Math.cos(phi),y+height*.5,z+sd*.502*Math.sin(phi),.15,height,.15)
+     for(let q=0;q<12;q++){
+      const phi=TAU*q/12
+      box(iron,x+sw*.5*Math.cos(phi),y+height*.5,z+sd*.5*Math.sin(phi),.37,height,.42,HALF-phi)
      }
+     item('drum',iron,x,y+height*.53,z,sw+.59,.45,sd+.59)
     }
    }
+   landmark(p,podium+1,item)
+   box(navy,x,h+podium+2.3,z,ww*.44,4.4,dd*.42)
    for(let n=0;n<4;n++){
     const px=x+(r()-.5)*ww*.5,pz=z+(r()-.5)*dd*.5,l=2+r()*14
-    box(iron,px,podium+h+l*.5,pz,.36,l+3,.35)
-    line(0xff2244,px,podium+h+l+1.6,pz,.4,.4,.4,0,0,6)
+    box(iron,px,podium+h+l*.5,pz,.24,l+3,.25)
+    line(0xff3425,px,podium+h+l+1.6,pz,.33,.42,.33,0,0,8)
+    glow(0xff2313,px,podium+h+l+1.6,pz,3.2,3.2,0,1)
    }
    for(let q=0;q<4;q++){
     const angle=q*HALF,nx=Math.sin(angle),nz=Math.cos(angle),fw=q%2?d:w,fd=q%2?w:d
     const cx=x+nx*(fd/2+.13),cz=z+nz*(fd/2+.13)
-    line(q%2?a:b,cx,1.4,cz,fw,.17,.16,angle)
-    line(a,cx,podium+.75,cz,fw*.91,.15,.12,angle)
-    for(let k=0;k<3;k++){
-     let off=(k-1)*fw*.37
-     box(iron,cx+off*nz,3,cz-off*nx,.66,6.4,.9,angle)
+    // Local tangent and normal of this stretch of quay.
+    const at=(along,out)=>[cx+along*nz+out*nx,cz-along*nx+out*nz]
+    function rail(offset,Y,out,W,H,D,color=iron){
+     const [xx,zz]=at(offset,out)
+     box(color,xx,Y,zz,W,H,D,angle)
     }
+    rail(0,1.18,.37,fw+1.4,.22,.53)
+    rail(0,podium+.42,.26,fw+.56,.19,.28)
+    detail=true
+    for(let k=0;k<2;k++)rail(0,1.54+k*.43,.45,fw+.9,.056,.075)
+    for(let k=0;k<=10;k++)rail((k/10-.5)*fw,1.59,.44,.091,.78,.083)
+    detail=false
+    for(let k=0;k<3;k++){
+     const off=(k-1)*fw*.379,y=podium+.08
+     rail(off-.97,y*.5,.012,.49,y,.66)
+     rail(off,y+.07,.28,1.62,.32,.65,navy)
+     const [xx,zz]=at(off,.44)
+     const lamp=(k+q+style)%7===0?b:a
+     const power=.7+.36*Math.sin(x+z+k*7.3+q*9.7)
+     line(lamp,xx,y-.12,zz,1.1,.1,.48,angle,0,7.2*power)
+     glow(lamp,xx,y-.23,zz,6.8,4.8,angle,.68*power)
+     item('cone',lamp,xx,y*.5,zz,7.9,y,1,angle,0,0,0,.56*power)
+     glow(lamp,xx,1.66,zz,4.91,2.23,angle,.46*power)
+     detail=true
+     rail(off+1.34,y*.51,.09,.14,y,.47)
+     rail(off,.52,.61,1.99,1,.25,navy)
+     const [sx,sz]=at(off+1.56,.66)
+     line(b,sx,1.91,sz,.108,.16,.127,angle,0,3.1)
+     detail=false
+    }
+    detail=true
+    const berth=(style+q)%2===0?-.195:.21
+    const [ventX,ventZ]=at(fw*berth,.7)
+    rail(fw*berth,1.34,.35,1.39,.43,.56,navy)
+    for(const h of [1.26,1.36,1.46])rail(fw*berth,h,.65,1.25,.038,.061)
+    item('steam',0xafcadd,ventX,3.02,ventZ,5.2,3.8,1,angle,0,0,0,.27)
+    detail=false
     if(r()>.61 && Math.abs(i)+Math.abs(j)>2)continue
-    const art=(p.art+q*3)%8,sw=Math.min(fw*.5,5.7+r()*6.3),sh=sw*2,sy=sh*.5+2.8+r()*5
-    const u=cx+nx*.87,v=cz+nz*.87
-    box(navy,u,sy,v,sw+.54,sh+.56,.98,angle)
-    item('sign',0xffffff,u+nx*.51,sy,v+nz*.51,sw,sh,1,angle,0,0,art,1.48)
-    glow(hues[art],u+nx*1.1,sy,v+nz*1.1,sw*2.45,sh*1.55,angle,.11)
-    for(const s of [-1,1])line(hues[art],u+nx*.55+nz*(sw*.5+.17)*s,sy,v+nz*.55-nx*(sw*.5+.17)*s,.065,sh,.09,angle)
+    if((kind===4||kind===3)&&(q+style)%2===0)continue
+    const art=(p.art+q*3)%8,sw=Math.min(fw*.5,5.7+r()*6.3),sh=sw*1.79
+    const sy=sh*.5+podium+1.36+r()*3.1
+    const [u,v]=at(0,.87)
+    box(navy,u,sy,v,sw+.67,sh+.72,.98,angle)
+    item('sign',hues[art],u+nx*.565,sy,v+nz*.565,sw,sh,1,angle,0,0,art)
+    glow(hues[art],u+nx*1.1,sy,v+nz*1.1,sw*1.6,sh*1.42,angle,.051)
+    for(const s of [-1,1]){
+     rail((sw*.5+.14)*s,sy,1.39,.24,sh+.64,.14)
+     rail(0,sy+s*(sh*.5+.17),1.39,sw+.36,.27,.21)
+    }
    }
    for(let axis=0;axis<2;axis++){
     const other=plot(seed,i+(1-axis),j+axis)
-    if(r()>.48||other.open)continue
+    if(r()>(kind===3?.12:kind===1?.66:.48)||other.open)continue
     const angle=axis?HALF:0,X=axis?x:(x+other.x)/2,Z=axis?(other.z+z)/2:z
     const l=axis?other.z-z:other.x-x,y=14+r()*19
     box(navy,X,y,Z,l,1.3,3.3,angle)
-    box(iron,X,y+1.34,Z,l,.16,3.4,angle)
-    line(r()>.4?a:b,X,y-.66,Z,l,.09,3.32,angle)
-    for(let q=0;q<9;q++){
-     const u=(q/8-.5)*l
-     box(iron,X+u*(1-axis),y+1,Z+u*axis,.22,.79,3.2,angle)
+    box(iron,X,y+1.34,Z,l,.095,3.4,angle)
+    const lamp=r()>.4?a:b
+    for(const side of [-1,1])box(iron,X+axis*side*1.67,y-.4,Z+(1-axis)*side*1.67,l,.17,.14,angle)
+    for(let q=0;q<13;q++){
+     const u=(q/12-.5)*l,c=X+u*(1-axis),e=Z+u*axis
+     box(iron,c,y+1,e,.125,.79,3.2,angle)
+     if(q%3===0){
+      line(lamp,c,y-.67,e,.48,.09,.97,angle,0,2.6)
+      glow(lamp,c,y-.9,e,6.9,3.2,angle,.21)
+     }
     }
    }
   }else if(style!==0){
-   const radius=7+r()*6,Y=radius+6+r()*12
-   for(let k=0;k<3;k++)item('band',k?b:a,x,Y,z,radius,radius,radius,k*PI/3,.3*k,.7*k,0,5)
-   item('cable',navy,x,1,z,9,2,9)
-   item('cable',a,x,Y/2,z,.4,Y,.4)
-   line(a,x,Y*.5,z,.47,Y,.47)
-   glow(a,x,Y,z,22,22,0,2)
+   const radius=p.basin?18:7+r()*6,Y=radius+6+r()*12
+   for(let k=0;k<3;k++){
+    item('band',kind===3?0x9f97ff:kind===4?0x6dffc4:0xffbf8f,x,Y,z,radius,radius,radius,k*PI/3,.3*k,.7*k,0,4.5)
+   }
+   if(p.basin){
+    for(const angle of [.15,.8,1.4])item('band',a,x,Y,z,11,11,11,angle,0,angle,0,2.05)
+    item('orb',0xffab72,x,Y,z,2.74,2.74,2.74,0,0,0,0,4.76)
+   }
+   item('drum',navy,x,.8,z,10.84,1.94,10.84)
+   item('drum',iron,x,1.67,z,10.97,.37,10.97)
+   item('drum',navy,x,2.17,z,4.25,1.6,4.25)
+   item('tower',iron,x,Y*.5+1,z,1.72,Y-1,1.72)
+   item('cable',iron,x,Y+radius*.38,z,.19,radius*.94,.19)
+   item('drum',navy,x,Y+radius*.79,z,1.41,.26,1.41)
+   line(0xff952f,x,Y,z,.42,1.42,.42,0,0,8)
+   for(let q=0;q<12;q++){
+    const angle=TAU*q/12,xx=Math.cos(angle),zz=-Math.sin(angle)
+    const cx=x+4.64*xx,cz=z+4.64*zz
+    if(q%2===0){
+     const height=Y*.87-1.8
+     item('cable',navy,x+2.32*xx,height*.5+1.8,z+2.32*zz,.057,Math.hypot(4.64,height),.057,angle,Math.atan2(4.64,height))
+     line(b,cx,2.71,cz,.19,.21,.19,0,0,4)
+     glow(b,cx,2.72,cz,2.76,2.76,angle+HALF,.72)
+    }
+    box(iron,cx,2.24,cz,.1,.98,.11,angle)
+    box(iron,x+4.72*xx,2.61,z+4.72*zz,.09,.07,2.61,angle)
+    box(iron,x+5.36*xx,.97,z+5.36*zz,.27,1.61,.31,angle)
+    line(b,x+5.45*xx,1.23,z+5.45*zz,.1,.14,.26,angle,0,1.36)
+   }
+   glow(0xff621c,x,Y,z,8,8,0,1.23)
+   glow(0xff621c,x,Y,z,8,8,HALF,1.23)
   }
   p.gates=[gate(seed,i,j,0),gate(seed,i,j,1)].filter(g=>g.active)
   p.list=list
@@ -187,7 +210,7 @@ export async function createScene(){
 
  const cache=new Map(),matrix=new T.Matrix4()
  let seed,cx,cz,originX=0,originZ=0
- const nearby=[],lights=[]
+ const nearby=[]
  function emit(type,m,col,v=0){
   const obj=batches[type],n=obj.count++
   if(n>=obj.instanceMatrix.count)throw Error('Scene capacity: '+type)
@@ -202,96 +225,121 @@ export async function createScene(){
  }
  function refresh(pos,id,history,force=false){
   const i=Math.floor(pos.x/SIZE),j=Math.floor(pos.z/SIZE)
-  if(seed!==id){seed=id;cache.clear();force=true}
+  if(seed!==id){lastTime=Infinity;seed=id;cache.clear();force=true}
   if(!force&&cx===i&&cz===j)return
   cx=i;cz=j;originX=cx*SIZE;originZ=cz*SIZE
-  stream(cache,cx,cz,generate)
+  stream(cache,cx,cz,generate,preset.radius)
   for(const obj of Object.values(batches))obj.count=0
-  nearby.length=lights.length=0
+  nearby.length=0
   for(const p of cache.values()){
    const distance=Math.hypot(p.i-cx,p.j-cz)
    for(const obj of p.list){
-    if(distance>4.6&&!['front','pillar','block'].includes(obj.type))continue
-    if(distance>3&&['halo','sign'].includes(obj.type))continue
+    if(obj.detail&&distance>preset.detail)continue
+    if(distance>4.6*preset.reach&&!['front','pillar','block','edge'].includes(obj.type))continue
+    if(distance>3*preset.reach&&['halo','cone','sign'].includes(obj.type))continue
     matrix.copy(obj.matrix)
     matrix.elements[12]+=(p.i-cx)*SIZE
     matrix.elements[14]+=(p.j-cz)*SIZE
     emit(obj.type,matrix,obj.col,obj.v)
    }
-   if(distance>4)continue
+   if(distance>4*preset.reach)continue
    for(const g of p.gates){
     nearby.push(g)
     const lit=history.has(g.id),A=g.axis*HALF,R=g.radius,X=g.x,Z=g.z,Y=R*.43
-    const color=lit?0x70ffca:[0xff345c,0x2cf6ff,0xff802f][g.style]
-    local('arch',0x29354d,1,X,Y,Z,R*1.08,R*1.08,7,A)
-    local('hoop',color,5,X,Y,Z,R,R,R,A)
-    local('band',color,4,X,Y,Z,R*1.19,R*1.19,R,A)
-    for(let k=0;k<19;k++){
-     const u=PI*(k/14-.14),dx=Math.cos(u)*R*1.091,dy=Math.sin(u)*R*1.091
-     if(Y+dy<.05)continue
-     const gx=X+dx*Math.cos(A),gz=Z-dx*Math.sin(A)
-     local('block',0x394667,1,gx,Y+dy,gz,1.5,.26,1.4,A,u)
-     local('edge',k%3?color:0xfff1db,4,gx,Y+dy,gz,.76,.1,1.46,A,u)
-     if(k%2===0)local('halo',color,.44,gx,Y+dy,gz,4,4,1,A)
-    }
+    const color=lit?0x68ceff:0xff161a
+    const ring=R*1.078,dx=Math.cos(A),dz=-Math.sin(A)
+    local('arch',0x322e35,1,X,Y,Z,ring,ring,7.2,A)
     for(const side of [-1,1]){
-     const delta=side*(g.radius*.925)
-     local('block',0x283958,1,X+delta*Math.cos(A),.28,Z-delta*Math.sin(A),2.25,.82,3,A)
-     local('edge',color,3,X+delta*Math.cos(A),.4,Z-delta*Math.sin(A),2.28,.1,3.07,A)
+     local('hoop',color,1,X-dz*.703*side,Y,Z+dx*.703*side,R*1.047,R*1.047,R,A)
+     const offset=side*ring
+     const x=X+offset*dx,z=Z+offset*dz
+     local('block',0x282937,1,x,.39,z,4.33,1.15,3.2,A)
+     local('block',0x51525a,1,x,.94,z,4.48,.18,3.28,A)
+     local('block',0x423e42,1,x,1.28,z,2.51,.55,2.3,A)
+     local('edge',color,2,x,.74,z,.32,.09,3.29,A)
+     for(const s of [-1,1]){
+      local('block',0x60585b,1,x+dx*1.49*s,.48,z+dz*1.49*s,.22,1.06,3.39,A)
+      local('edge',0xff8f37,2,x+dx*1.49*s,.84,z+dz*1.49*s,.1,.093,3.44,A)
+     }
+     local('halo',color,.47,x,1.27,z,7,4,1,A)
+     if(distance<preset.detail){
+      for(const s of [-1,1]){
+       local('block',0x42414a,1,x+dx*1.91*s,1.27,z+dz*1.91*s,.093,.65,3.11,A)
+       local('block',0x55515a,1,x+dx*1.48*s,1.56,z+dz*1.48*s,1.04,.083,3.15,A)
+       local('edge',0xffba6b,1.51,x+dx*1.96*s,1.63,z+dz*1.96*s,.11,.11,.11,A)
+      }
+     }
     }
+    for(let k=-1;k<=9;k++){
+     const u=TAU*k/16,xx=Math.cos(u),yy=Math.sin(u)
+     const gx=X+ring*xx*dx,gz=Z+ring*xx*dz,y=Y+yy*ring
+     if(y<.07)continue
+     local('block',0x423b43,1,gx,y,gz,1.72,.29,1.62,A,u)
+     local('block',0x655057,1,gx+xx*.77*dx,y+yy*.77,gz+xx*.77*dz,.24,.53,1.64,A,u)
+     local('edge',color,1.24,gx+xx*.65*dx,y+yy*.65,gz+xx*.65*dz,.084,.18,1.66,A,u)
+     const v=u+PI/16,r=ring*.973
+     const hx=X+Math.cos(v)*r*dx,hz=Z+Math.cos(v)*r*dz,hy=Y+Math.sin(v)*r
+     for(const s of [-1,1])local('halo',color,.29,hx-dz*.86*s,hy,hz+dx*.86*s,5.72,5.72,1,A)
+    }
+    local('halo',color,.028,X,Y,Z,22,22,1,A)
    }
   }
   for(const obj of Object.values(batches)){
-   obj.instanceMatrix.needsUpdate=true
-   if(obj.instanceColor)obj.instanceColor.needsUpdate=true
-   if(obj.geometry.attributes.variant)obj.geometry.attributes.variant.needsUpdate=true
+   // Empty batches have no instanceColor attribute until setColorAt is called.
+   obj.visible=obj.count>0
+   if(!obj.visible)continue
+   for(const attribute of [obj.instanceMatrix,obj.instanceColor,obj.geometry.attributes.variant]){
+    if(!attribute)continue
+    attribute.clearUpdateRanges()
+    attribute.addUpdateRange(0,obj.count*attribute.itemSize)
+    attribute.needsUpdate=true
+   }
   }
  }
- const sun=new T.DirectionalLight(0xff95a0,2.1)
- sun.position.set(-1,1,-1)
- scene.add(sun,new T.HemisphereLight(0x8ea6ff,0x253982,1.12))
- const rainGeo=new T.BufferGeometry(),v=[]
- for(let i=0;i<2400;i++){
-  const x=Math.random()*95-48,z=Math.random()*95-48,y=Math.random()*45
-  v.push(x,y,z,x-.045,y+.37,z)
- }
- rainGeo.setAttribute('position',new T.Float32BufferAttribute(v,3))
- const rain=new T.LineSegments(rainGeo,new T.LineBasicMaterial({color:0xb6e1ff,transparent:true,opacity:.12,depthWrite:false}))
+ const sun=new T.DirectionalLight(0xffbe98,2.9)
+ sun.position.set(-.4,.65,-1)
+ const softbox=new T.DirectionalLight(0xbfe5ff,1.44)
+ softbox.position.set(1.8,1,.68)
+ scene.add(sun,softbox,new T.HemisphereLight(0xb1cfff,0x282346,.77))
+ const rain=rainfall(weather,u)
  scene.add(rain)
- const flights=new T.InstancedMesh(baseGeo,new T.MeshBasicMaterial(),180)
- flights.frustumCulled=false
- scene.add(flights)
- for(let i=0;i<60;i++)for(let j=0;j<3;j++)
-  flights.setColorAt(i*3+j,j===0?tint(0x151a2a):tint(j===1?0xff3858:0x9fefff,4))
- const newFog=new T.Color()
- function update(camera,pos,t,speed,pulse){
+ function quality(next){
+  preset=next
+  weather.reach.value=preset.reach
+  rain.geometry.setDrawRange(0,2*preset.rain)
+  // Force the next refresh to rebuild the streamed area even while stationary.
+  cx=undefined
+ }
+ const flood=new T.PointLight(0xff240d,0,15)
+ scene.add(flood)
+ const flights=airTraffic()
+ scene.add(flights.mesh)
+ const mood=new T.Vector4(0,0,0,0)
+ let lastTime=Infinity
+ function update(camera,pos,t,speed,kind){
+  mood.set(0,0,0,0)
+  if(kind)mood.setComponent(kind-1,1)
+  weather.zone.value.lerp(mood,t<=lastTime?1:1-Math.exp(-1.55*(t-lastTime)))
+  lastTime=t
   const x=pos.x-originX,z=pos.z-originZ
   sky.position.copy(camera.position)
   const night=(1-Math.cos(pos.z*.0019+pos.x*.0027))*.5
-  sky.material.uniforms.shift.value=night*.69
-  newFog.set(0x222b46).lerp(new T.Color(0x272042),night)
-  mist.color.copy(newFog)
-  mat.uniforms.time.value=t
-  mat.uniforms.craft.value.set(x,z)
-  mat.uniforms.origin.value.set(originX%16384,originZ%16384)
-  mat.uniforms.back.value.set(-Math.sin(pos.yaw),Math.cos(pos.yaw))
-  mat.uniforms.speed.value=Math.min(1,Math.abs(speed)/29)
-  mat.uniforms.pulse.value=t-pulse
-  rain.position.set(x,-(t*10%20),z)
-  rain.material.opacity=.045+night*.17
-  for(let i=0;i<60;i++){
-   const sign=i%2?1:-1
-   const ax=((i*37.71+sign*t*(9+i%15)-pos.x)%400+600)%400-200+x
-   const az=((i*47.51-pos.z)%400+600)%400-200+z
-   const ay=17+Math.sin(i*3.32)*8+i%6*5
-   for(let j=0;j<3;j++){
-    temp.rotation.set(0,0,0)
-    temp.position.set(ax+sign*[0,-1.9,1.32][j],ay,az)
-    temp.scale.set(...[[2.6,.39,.72],[1.28,.1,.62],[.12,.16,.6]][j])
-    temp.updateMatrix();flights.setMatrixAt(i*3+j,temp.matrix)
+  weather.night.value=night
+  weather.time.value=t
+  u.craft.value.set(x,z)
+  u.origin.value.set(originX%16384,originZ%16384)
+  u.back.value.set(-Math.sin(pos.yaw),Math.cos(pos.yaw))
+  u.speed.value=Math.min(1,Math.abs(speed)/29)
+  let closest=225
+  for(const g of nearby){
+   const squared=(pos.x-g.x)**2+(pos.z-g.z)**2
+   if(squared<closest){
+    closest=squared
+    flood.position.set(g.x-originX,5,g.z-originZ)
    }
   }
-  flights.instanceMatrix.needsUpdate=true
+  flood.intensity=90*(1-closest/225)**2
+  flights.update(x,z,pos,t)
  }
- return {scene,refresh,update,nearby,cache,skyMap,glowTexture,get originX(){return originX},get originZ(){return originZ}}
+ return {scene,quality,paint:color=>u.tint.value.set(color),resize,refresh,update,nearby,cache,skyMap,glowTexture,get originX(){return originX},get originZ(){return originZ}}
 }

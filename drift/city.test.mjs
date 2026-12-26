@@ -29,3 +29,16 @@ test('a thousand autopilot intersections have clearance and no U-turns',()=>{
  ;({dx,dz}=next);i+=dx;j+=dz
  }
 })
+
+test('basins open neighboring plots while the starting block stays solid',()=>{
+ let basins=0
+ for(let i=-18;i<=18;i++)for(let j=-18;j<=18;j++){
+  const p=plot(30713,i,j)
+  if(Math.abs(i)<=1&&Math.abs(j)<=1)assert.ok(!p.open)
+  if(!p.basin)continue
+  basins++
+  assert.ok(p.open)
+  assert.ok([[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dz])=>plot(30713,i+dx,j+dz).basin))
+ }
+ assert.ok(basins>25)
+})
