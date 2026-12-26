@@ -2,7 +2,6 @@ import * as T from 'three'
 import {airTint} from './materials.js'
 import {Reflector} from 'three/addons/objects/Reflector.js'
 
-// Keep the classic puzzle's material independent from the open water in DRIFT.
 export function harbour(samples,weather,hdr){
  const surface=new Reflector(new T.PlaneGeometry(1160,1160),{
   textureWidth:1,textureHeight:1,multisample:samples,clipBias:.0001
