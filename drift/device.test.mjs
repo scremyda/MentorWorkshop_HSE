@@ -40,3 +40,28 @@ test('stick has a dead zone, analog steering, edge clamping and reverse',()=>{
  assert.ok(stickVector(1,80,48).reverse)
  assert.equal(stickVector(80,40,48).reverse,false)
 })
+test('a mild slowdown trims pixels before losing city detail, then restores them',()=>{
+ const tune=autoQuality('balanced')
+ const sample=(fps,seconds)=>{for(let n=0;n<fps*seconds;n++)tune.frame(1/fps)}
+ sample(45,4)
+ assert.equal(tune.mode,'balanced')
+ assert.equal(tune.scale,.9)
+ sample(60,14)
+ assert.equal(tune.mode,'balanced')
+ assert.equal(tune.scale,1)
+ sample(30,4)
+ assert.equal(tune.mode,'eco')
+ assert.equal(tune.scale,1)
+})
+test('an unsustainable upgrade does not repeat every twelve seconds',()=>{
+ const tune=autoQuality('balanced')
+ const sample=(fps,seconds)=>{for(let n=0;n<fps*seconds;n++)tune.frame(1/fps)}
+ sample(60,14)
+ assert.equal(tune.mode,'ultra')
+ sample(29,4)
+ assert.equal(tune.mode,'balanced')
+ sample(60,20)
+ assert.equal(tune.mode,'balanced')
+ sample(60,45)
+ assert.equal(tune.mode,'ultra')
+})

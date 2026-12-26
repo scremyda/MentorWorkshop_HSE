@@ -1,3 +1,4 @@
+import {label,hidden} from './hud.js'
 import {paints,profile,record,mergeProfile,streakWindow} from './flight.mjs'
 
 const key='lucid.drift.pilot.v1'
@@ -71,7 +72,7 @@ export function hangar(applyColor){
   }
   if(time>=until){
    const reward=messages.shift()
-   $('reward').hidden=!reward
+   hidden('reward',!reward)
    if(reward){
     $('prize').textContent=reward.name
     $('prize').style.color='#'+reward.color.toString(16).padStart(6,'0')
@@ -79,13 +80,13 @@ export function hangar(applyColor){
    }
   }
   const left=Math.max(0,1-(time-run.last)/streakWindow)
-  $('chain').hidden=left===0
+  hidden('chain',left===0)
   if(left>0){
-   $('mult').textContent='×'+run.combo
+   label('mult','×'+run.combo)
    $('timer').style.transform='scaleX('+left+')'
-   $('chain-mode').textContent=time<run.boostEnd?'Форсаж':'Серия'
+   label('chain-mode',time<run.boostEnd?'Форсаж':'Серия')
   }
-  $('thrust').textContent=time<run.boostEnd?'Импульс':speed>44?'Турбо':''
+  label('thrust',time<run.boostEnd?'Импульс':speed>44?'Турбо':'')
  }
  applyColor(paints[pilot.paint].color)
  return {menu,update,reset}

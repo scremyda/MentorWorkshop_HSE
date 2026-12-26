@@ -45,6 +45,7 @@ node drift/check.cjs 30713
 node drift/flight-check.cjs
 node drift/flash-check.cjs
 node drift/visual-check.cjs
+node drift/render-check.cjs
 node drift/touch-check.cjs
 node drift/check.cjs 30713 --live
 node drift/touch-check.cjs --live

@@ -6,6 +6,7 @@ import skyURL from '../src/sky.png'
 import {landmark} from './landmarks.js'
 import {airTraffic} from './traffic.js'
 import {rainfall} from './rain.js'
+import {visibleBatches} from './visibility.js'
 import {harbour} from './water.js'
 import {evening,cityMaterial} from './materials.js'
 const PI=Math.PI, HALF=PI/2, TAU=PI*2
@@ -19,7 +20,7 @@ function gradient(){
  ctx.fillStyle=g;ctx.fillRect(0,0,128,128)
  return new T.CanvasTexture(c)
 }
-export async function createScene(samples,preset,hdr){
+export async function createScene(samples,preset,hdr,touch){
  const scene=new T.Scene(),load=new T.TextureLoader()
  const [facade,posters,skyMap]=await Promise.all([faceURL,advertURL,skyURL].map(url=>load.loadAsync(url)))
  for(const map of [facade,posters,skyMap]){
@@ -30,6 +31,17 @@ export async function createScene(samples,preset,hdr){
  scene.add(sky)
  scene.fog=new T.FogExp2(0x514355,.009)
  const {surface,u,resize}=harbour(samples,weather,hdr)
+ // Depth-test the expensive wave and cloud shaders against the opaque city.
+ // Render the mirror before starting the main pass. Switching framebuffers
+ // midway through opaque surfaces would force a tile GPU to store the scene.
+ const reflect=surface.onBeforeRender.bind(surface)
+ surface.onBeforeRender=()=>{}
+ scene.onBeforeRender=(renderer,scene,camera)=>{
+  // Reflector hides itself during the nested render.
+  if(surface.visible)reflect(renderer,scene,camera)
+ }
+ surface.renderOrder=1
+ sky.renderOrder=2
  scene.add(surface)
  const baseGeo=new T.BoxGeometry(),plane=new T.PlaneGeometry()
  const glowTexture=gradient()
@@ -40,14 +52,23 @@ export async function createScene(samples,preset,hdr){
   hoop:new T.TorusGeometry(1,.018,8,96),band:new T.TorusGeometry(1,.005,5,96),
   arch:new T.TorusGeometry(1,.098,12,96),sign:plane.clone()
  }
+ // Keep nearby portals at full resolution. A distant arch only spans
+ // a few dozen pixels, even in the highest mobile preset.
+ if(touch){
+  geometry.farHoop=new T.TorusGeometry(1,.018,5,48)
+  geometry.farArch=new T.TorusGeometry(1,.098,6,48)
+ }
  const batches={}
  const capacities={front:760,pillar:380,edge:8700,block:31500,orb:1700,halo:5300,cone:780,steam:310,cable:2300,tower:200,drum:500,hoop:440,band:400,arch:150,sign:260}
+ if(touch)Object.assign(capacities,{farHoop:440,farArch:150})
  for(const [type,capacity] of Object.entries(capacities)){
-  const m=new T.InstancedMesh(geometry[type],cityMaterial(type,facade,posters,weather),capacity)
-  m.frustumCulled=false;m.count=0
+  const base=type==='farArch'?'arch':type==='farHoop'?'hoop':type
+  const material=batches[base]?.material??cityMaterial(base,facade,posters,weather)
+  const m=new T.InstancedMesh(geometry[type],material,capacity)
   if(['front','sign','pillar'].includes(type))m.geometry.setAttribute('variant',new T.InstancedBufferAttribute(new Float32Array(capacity),1))
   batches[type]=m;scene.add(m)
  }
+ const view=visibleBatches(batches)
  const temp=new T.Object3D()
  function generate(i,j){
   const p=plot(seed,i,j),r=random(p.rseed,i,j),{x,z,w,d,h,kind,style}=p
@@ -57,7 +78,7 @@ export async function createScene(samples,preset,hdr){
   function item(type,color,X,Y,Z,W,H,D,ry=0,rz=0,rx=0,v=0,gain=1){
    temp.position.set(X-i*SIZE,Y,Z-j*SIZE)
    temp.rotation.set(rx,ry,rz,'YXZ');temp.scale.set(W,H,D);temp.updateMatrix()
-   list.push({type,matrix:temp.matrix.clone(),col:tint(color,gain),v,detail})
+   list.push({type,matrix:temp.matrix.clone(),lx:temp.position.x,lz:temp.position.z,col:tint(color,gain),v,detail})
   }
   const box=(color,...args)=>item('block',color,...args)
   const line=(color,X,Y,Z,W,H,D,ry=0,rz=0,gain=3)=>item('edge',color,X,Y,Z,W,H,D,ry,rz,0,0,gain)
@@ -208,91 +229,104 @@ export async function createScene(samples,preset,hdr){
   return p
  }
 
- const cache=new Map(),matrix=new T.Matrix4()
+ const cache=new Map()
  let seed,cx,cz,originX=0,originZ=0
  const nearby=[]
- function emit(type,m,col,v=0){
-  const obj=batches[type],n=obj.count++
-  if(n>=obj.instanceMatrix.count)throw Error('Scene capacity: '+type)
-  obj.setMatrixAt(n,m);obj.setColorAt(n,col)
-  const attr=obj.geometry.attributes.variant
-  if(attr)attr.setX(n,v)
+ function buildGate(g,detail,far){
+  const A=g.axis*HALF,R=g.radius,X=g.x,Z=g.z,Y=R*.43
+  const items=[],lights=[]
+  function local(type,color,gain,x,y,z,w,h,d,yaw=0,roll=0){
+   if(far&&type==='arch')type='farArch'
+   if(far&&type==='hoop')type='farHoop'
+   temp.position.set(x-X,y,z-Z)
+   temp.scale.set(w,h,d);temp.rotation.set(0,yaw,roll,'YXZ')
+   temp.updateMatrix()
+   const item={type,matrix:temp.matrix.clone(),lx:x-X,lz:z-Z,col:tint(color??0xff161a,gain),gain}
+   items.push(item)
+   if(color===null)lights.push(item)
+  }
+  const ring=R*1.078,dx=Math.cos(A),dz=-Math.sin(A)
+  local('arch',0x322e35,1,X,Y,Z,ring,ring,7.2,A)
+  for(const side of [-1,1]){
+   local('hoop',null,1,X-dz*.703*side,Y,Z+dx*.703*side,R*1.047,R*1.047,R,A)
+   const offset=side*ring
+   const x=X+offset*dx,z=Z+offset*dz
+   local('block',0x282937,1,x,.39,z,4.33,1.15,3.2,A)
+   local('block',0x51525a,1,x,.94,z,4.48,.18,3.28,A)
+   local('block',0x423e42,1,x,1.28,z,2.51,.55,2.3,A)
+   local('edge',null,2,x,.74,z,.32,.09,3.29,A)
+   for(const s of [-1,1]){
+    local('block',0x60585b,1,x+dx*1.49*s,.48,z+dz*1.49*s,.22,1.06,3.39,A)
+    local('edge',0xff8f37,2,x+dx*1.49*s,.84,z+dz*1.49*s,.1,.093,3.44,A)
+   }
+   local('halo',null,.47,x,1.27,z,7,4,1,A)
+   if(detail){
+    for(const s of [-1,1]){
+     local('block',0x42414a,1,x+dx*1.91*s,1.27,z+dz*1.91*s,.093,.65,3.11,A)
+     local('block',0x55515a,1,x+dx*1.48*s,1.56,z+dz*1.48*s,1.04,.083,3.15,A)
+     local('edge',0xffba6b,1.51,x+dx*1.96*s,1.63,z+dz*1.96*s,.11,.11,.11,A)
+    }
+   }
+  }
+  for(let k=-1;k<=9;k++){
+   const u=TAU*k/16,xx=Math.cos(u),yy=Math.sin(u)
+   const gx=X+ring*xx*dx,gz=Z+ring*xx*dz,y=Y+yy*ring
+   if(y<.07)continue
+   local('block',0x423b43,1,gx,y,gz,1.72,.29,1.62,A,u)
+   local('block',0x655057,1,gx+xx*.77*dx,y+yy*.77,gz+xx*.77*dz,.24,.53,1.64,A,u)
+   local('edge',null,1.24,gx+xx*.65*dx,y+yy*.65,gz+xx*.65*dz,.084,.18,1.66,A,u)
+   const v=u+PI/16,r=ring*.973
+   const hx=X+Math.cos(v)*r*dx,hz=Z+Math.cos(v)*r*dz,hy=Y+Math.sin(v)*r
+   for(const s of [-1,1])local('halo',null,.29,hx-dz*.86*s,hy,hz+dx*.86*s,5.72,5.72,1,A)
+  }
+  local('halo',null,.028,X,Y,Z,22,22,1,A)
+  g.model={items,lights,detail,far,lit:false}
  }
- function local(type,col,gain,x,y,z,w,h,d,yaw=0,roll=0){
-  temp.position.set(x-originX,y,z-originZ)
-  temp.scale.set(w,h,d);temp.rotation.set(0,yaw,roll,'YXZ')
-  temp.updateMatrix();emit(type,temp.matrix,tint(col,gain))
+ function lightGate(g,lit){
+  if(g.model.lit===lit)return
+  g.model.lit=lit
+  for(const item of g.model.lights){
+   item.col.setHex(lit?0x68ceff:0xff161a).multiplyScalar(item.gain)
+   view.changed(item)
+  }
+ }
+ function place(items,obj,x,z){
+  obj.matrix.elements[12]=obj.lx+x
+  obj.matrix.elements[14]=obj.lz+z
+  items.push(obj)
  }
  function refresh(pos,id,history,force=false){
   const i=Math.floor(pos.x/SIZE),j=Math.floor(pos.z/SIZE)
-  if(seed!==id){lastTime=Infinity;seed=id;cache.clear();force=true}
-  if(!force&&cx===i&&cz===j)return
+  if(seed!==id){lastTime=Infinity;seed=id;cache.clear();cx=undefined}
+  if(cx===i&&cz===j){
+   if(force)for(const g of nearby)lightGate(g,history.has(g.id))
+   return
+  }
   cx=i;cz=j;originX=cx*SIZE;originZ=cz*SIZE
   stream(cache,cx,cz,generate,preset.radius)
-  for(const obj of Object.values(batches))obj.count=0
+  view.clear()
   nearby.length=0
   for(const p of cache.values()){
    const distance=Math.hypot(p.i-cx,p.j-cz)
+   const x=(p.i-cx)*SIZE,z=(p.j-cz)*SIZE
+   // Include bridges reaching the next plot in +X / +Z, cranes and roof lights.
+   const top=p.open?60:p.h+40
+   const items=view.group(x+48,top/2-2,z+48,64,top/2+4,64)
    for(const obj of p.list){
     if(obj.detail&&distance>preset.detail)continue
     if(distance>4.6*preset.reach&&!['front','pillar','block','edge'].includes(obj.type))continue
     if(distance>3*preset.reach&&['halo','cone','sign'].includes(obj.type))continue
-    matrix.copy(obj.matrix)
-    matrix.elements[12]+=(p.i-cx)*SIZE
-    matrix.elements[14]+=(p.j-cz)*SIZE
-    emit(obj.type,matrix,obj.col,obj.v)
+    place(items,obj,x,z)
    }
    if(distance>4*preset.reach)continue
    for(const g of p.gates){
     nearby.push(g)
-    const lit=history.has(g.id),A=g.axis*HALF,R=g.radius,X=g.x,Z=g.z,Y=R*.43
-    const color=lit?0x68ceff:0xff161a
-    const ring=R*1.078,dx=Math.cos(A),dz=-Math.sin(A)
-    local('arch',0x322e35,1,X,Y,Z,ring,ring,7.2,A)
-    for(const side of [-1,1]){
-     local('hoop',color,1,X-dz*.703*side,Y,Z+dx*.703*side,R*1.047,R*1.047,R,A)
-     const offset=side*ring
-     const x=X+offset*dx,z=Z+offset*dz
-     local('block',0x282937,1,x,.39,z,4.33,1.15,3.2,A)
-     local('block',0x51525a,1,x,.94,z,4.48,.18,3.28,A)
-     local('block',0x423e42,1,x,1.28,z,2.51,.55,2.3,A)
-     local('edge',color,2,x,.74,z,.32,.09,3.29,A)
-     for(const s of [-1,1]){
-      local('block',0x60585b,1,x+dx*1.49*s,.48,z+dz*1.49*s,.22,1.06,3.39,A)
-      local('edge',0xff8f37,2,x+dx*1.49*s,.84,z+dz*1.49*s,.1,.093,3.44,A)
-     }
-     local('halo',color,.47,x,1.27,z,7,4,1,A)
-     if(distance<preset.detail){
-      for(const s of [-1,1]){
-       local('block',0x42414a,1,x+dx*1.91*s,1.27,z+dz*1.91*s,.093,.65,3.11,A)
-       local('block',0x55515a,1,x+dx*1.48*s,1.56,z+dz*1.48*s,1.04,.083,3.15,A)
-       local('edge',0xffba6b,1.51,x+dx*1.96*s,1.63,z+dz*1.96*s,.11,.11,.11,A)
-      }
-     }
-    }
-    for(let k=-1;k<=9;k++){
-     const u=TAU*k/16,xx=Math.cos(u),yy=Math.sin(u)
-     const gx=X+ring*xx*dx,gz=Z+ring*xx*dz,y=Y+yy*ring
-     if(y<.07)continue
-     local('block',0x423b43,1,gx,y,gz,1.72,.29,1.62,A,u)
-     local('block',0x655057,1,gx+xx*.77*dx,y+yy*.77,gz+xx*.77*dz,.24,.53,1.64,A,u)
-     local('edge',color,1.24,gx+xx*.65*dx,y+yy*.65,gz+xx*.65*dz,.084,.18,1.66,A,u)
-     const v=u+PI/16,r=ring*.973
-     const hx=X+Math.cos(v)*r*dx,hz=Z+Math.cos(v)*r*dz,hy=Y+Math.sin(v)*r
-     for(const s of [-1,1])local('halo',color,.29,hx-dz*.86*s,hy,hz+dx*.86*s,5.72,5.72,1,A)
-    }
-    local('halo',color,.028,X,Y,Z,22,22,1,A)
-   }
-  }
-  for(const obj of Object.values(batches)){
-   // Empty batches have no instanceColor attribute until setColorAt is called.
-   obj.visible=obj.count>0
-   if(!obj.visible)continue
-   for(const attribute of [obj.instanceMatrix,obj.instanceColor,obj.geometry.attributes.variant]){
-    if(!attribute)continue
-    attribute.clearUpdateRanges()
-    attribute.addUpdateRange(0,obj.count*attribute.itemSize)
-    attribute.needsUpdate=true
+    const X=g.x-originX,Z=g.z-originZ,detail=distance<preset.detail
+    const far=touch&&Math.hypot(X-SIZE/2,Z-SIZE/2)>135
+    if(g.model?.detail!==detail||g.model.far!==far)buildGate(g,detail,far)
+    lightGate(g,history.has(g.id))
+    const gateItems=view.group(X,4,Z,13,13,13)
+    for(const item of g.model.items)place(gateItems,item,X,Z)
    }
   }
  }
@@ -317,6 +351,7 @@ export async function createScene(samples,preset,hdr){
  const mood=new T.Vector4(0,0,0,0)
  let lastTime=Infinity
  function update(camera,pos,t,speed,kind){
+  view.update(camera)
   mood.set(0,0,0,0)
   if(kind)mood.setComponent(kind-1,1)
   weather.zone.value.lerp(mood,t<=lastTime?1:1-Math.exp(-1.55*(t-lastTime)))

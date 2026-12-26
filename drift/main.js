@@ -1,3 +1,4 @@
+import {label} from './hud.js'
 import * as T from 'three'
 import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js'
 import {RenderPass} from 'three/addons/postprocessing/RenderPass.js'
@@ -43,7 +44,7 @@ async function start(){
  const adaptive=autoQuality(initial)
  const mode=()=>selector.value==='auto'?adaptive.mode:selector.value
  const preset=()=>profiles[mode()]
- const world=await createScene(samples?supported.at(-1):0,preset(),hdr)
+ const world=await createScene(samples?supported.at(-1):0,preset(),hdr,touch)
  const camera=new T.PerspectiveCamera(62,1,.12,800)
  camera.layers.enable(1)
  const ship=glider(world.scene,hdr?world.skyMap:null,world.glowTexture)
@@ -54,24 +55,30 @@ async function start(){
  composer.readBuffer.samples=samples
  composer.addPass(new RenderPass(world.scene,camera))
  const bloom=new UnrealBloomPass(new T.Vector2(800,450),.35,.37,.69)
- if(!hdr){
-  for(const target of [bloom.renderTargetBright,...bloom.renderTargetsHorizontal,...bloom.renderTargetsVertical])
-   target.texture.type=T.UnsignedByteType
-  bloom.threshold=.36
+ for(const target of [bloom.renderTargetBright,...bloom.renderTargetsHorizontal,...bloom.renderTargetsVertical]){
+  target.depthBuffer=false
+  if(!hdr)target.texture.type=T.UnsignedByteType
  }
+ if(!hdr)bloom.threshold=.36
  bloom.materialHighPassFilter.fragmentShader=bloomThreshold
  const grade=new ShaderPass(film)
  const aa=samples<2?new ShaderPass(FXAAShader):null
  grade.needsSwap=!!aa
  composer.addPass(bloom)
  composer.addPass(grade)
- if(aa)composer.addPass(aa)
+ if(aa){
+  // Grading and FXAA each swap once. Only the already tone-mapped output
+  // occupies this buffer. The scene, bloom and reflections retain HDR.
+  composer.writeBuffer.depthBuffer=false
+  composer.writeBuffer.texture.type=T.UnsignedByteType
+  composer.addPass(aa)
+ }
  let layout
  function resize(){
   const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight)
   layout=display(w,h,devicePixelRatio,touch,mode())
-  renderer.setPixelRatio(layout.ratio)
-  renderer.setSize(w,h)
+  const scale=touch&&selector.value==='auto'?adaptive.scale:1
+  renderer.setDrawingBufferSize(w,h,layout.ratio*scale)
   camera.aspect=w/h;camera.updateProjectionMatrix()
   composer.setSize(canvas.width,canvas.height)
   if(aa)aa.uniforms.resolution.value.set(1/canvas.width,1/canvas.height)
@@ -80,9 +87,13 @@ async function start(){
   world.resize(canvas.width,canvas.height,preset())
   adaptive.reset()
  }
+ let activePreset
  function applyQuality(){
-  world.quality(preset())
-  ship.quality(preset())
+  if(activePreset!==preset()){
+   activePreset=preset()
+   world.quality(activePreset)
+   ship.quality(activePreset)
+  }
   $('quality-current').textContent=selector.value==='auto'?preset().name:''
   resize()
  }
@@ -255,11 +266,11 @@ async function start(){
    composer.render()
    if(sound)audio.orient(bank,Math.max(6,24-speed*.4))
    rewards.update(run,distance,speed,area.kind,time)
-   $('district').textContent=names[area.kind]+'   /   '+area.number
-   $('value').textContent=Math.round(Math.abs(speed)*3.6)
-   $('fill').style.width=Math.min(100,Math.abs(speed)*100/limit)+'%'
-   $('length').textContent=distance<1000?Math.floor(distance)+' м':(distance/1000).toFixed(2)+' км'
-   $('count').textContent='Ворота　'+String(run.gates).padStart(2,'0')
+   label('district',names[area.kind]+'   /   '+area.number)
+   label('value',Math.round(Math.abs(speed)*3.6))
+   $('fill').style.transform='scaleX('+Math.min(1,Math.abs(speed)/limit).toFixed(3)+')'
+   label('length',distance<1000?Math.floor(distance)+' м':(distance/1000).toFixed(2)+' км')
+   label('count','Ворота　'+String(run.gates).padStart(2,'0'))
    $('toast').style.opacity=String(clamp((toastUntil-time)*3,0,1))
    $('flash').style.opacity=String(clamp(1-(time-pulse)*1.55,0,1))
    frames++

@@ -59,7 +59,10 @@ export function harbour(samples,weather,hdr){
   // Remove ripples smaller than the projected pixel BEFORE displacing reflection UVs.
   float wave(vec2 p){
    vec2 size=fwidth(p);
-   return noise(p)*(1.-smoothstep(.28,1.4,max(size.x,size.y)));
+   float footprint=max(size.x,size.y);
+   // The antialiasing filter already zeros subpixel waves. Skip their hashes.
+   if(footprint>=1.4)return 0.;
+   return noise(p)*(1.-smoothstep(.28,1.4,footprint));
   }
   float drops(vec2 p){
    vec2 cell=floor(p);
