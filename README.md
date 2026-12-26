@@ -51,3 +51,7 @@ node drift/touch-check.cjs --live
 ~~~
 
 В каталоге **drift** находятся генератор, сцена, шейдеры, управление и тесты. Панорама и синтез звуков находятся в **src**. Для публикации на GitHub Pages сборку **LUCID-Drift.html** сохраняют как **index.html** в корне ветки **gh-pages**.
+
+---
+
+**LUCID Classic**　·　[**Играть в браузере**](https://scremyda.github.io/MentorWorkshop_HSE/classic/)　·　[Техкарта в PDF](https://github.com/scremyda/MentorWorkshop_HSE/blob/main/output/pdf/LUCID.pdf)　·　[Версия в Markdown](https://github.com/scremyda/MentorWorkshop_HSE/blob/main/LUCID.md)　·　[Скачать ZIP](https://github.com/scremyda/MentorWorkshop_HSE/archive/refs/heads/main.zip)
